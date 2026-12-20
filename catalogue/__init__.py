@@ -13,6 +13,8 @@ AVAILABLE_ENTRY_POINTS = importlib_metadata.entry_points()  # type: ignore
 # This is where functions will be registered
 REGISTRY: Dict[Tuple[str, ...], Any] = {}
 
+_UNSET = object()
+
 
 InFunc = TypeVar("InFunc")
 
@@ -47,7 +49,9 @@ class Registry(object):
         RETURNS (bool): Whether the name is in the registry.
         """
         namespace = tuple(list(self.namespace) + [name])
-        has_entry_point = self.entry_points and self.get_entry_point(name)
+        has_entry_point = self.entry_points and any(
+            ep.name == name for ep in self._get_entry_points()
+        )
         return has_entry_point or namespace in REGISTRY
 
     def __call__(
@@ -86,8 +90,8 @@ class Registry(object):
         RETURNS (Any): The registered function.
         """
         if self.entry_points:
-            from_entry_point = self.get_entry_point(name)
-            if from_entry_point:
+            from_entry_point = self.get_entry_point(name, default=_UNSET)
+            if from_entry_point is not _UNSET:
                 return from_entry_point
         namespace = list(self.namespace) + [name]
         if not check_exists(*namespace):
@@ -160,7 +164,7 @@ class Registry(object):
         try:
             _, line_no = inspect.getsourcelines(func)
             file_name = inspect.getfile(func)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OSError):
             pass
         docstring = inspect.getdoc(func)
         return {

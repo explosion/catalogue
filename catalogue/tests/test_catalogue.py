@@ -159,3 +159,42 @@ def test_registry_find():
     assert info["file"] == str(Path(__file__))
     assert info["docstring"] == "This is a registered function."
     assert info["line_no"]
+
+
+def test_registry_find_dynamic_function_without_source():
+    test_registry = catalogue.create("test_registry_find_dynamic")
+    namespace = {}
+    exec(
+        'def dynamic_fn():\n    """Dynamic doc."""\n    return 1\n',
+        namespace,
+    )
+    test_registry.register("dyn", func=namespace["dynamic_fn"])
+    info = test_registry.find("dyn")
+    assert info["line_no"] is None
+    assert info["docstring"] == "Dynamic doc."
+
+
+def test_entry_point_falsy_value_and_lazy_contains(monkeypatch):
+    load_calls = []
+
+    class DummyEntryPoint:
+        def __init__(self, name, value):
+            self.name = name
+            self._value = value
+
+        def load(self):
+            load_calls.append(self.name)
+            return self._value
+
+    test_registry = catalogue.create("test", "ep_falsy", entry_points=True)
+    monkeypatch.setattr(
+        test_registry,
+        "_get_entry_points",
+        lambda: [DummyEntryPoint("empty_dict", {}), DummyEntryPoint("zero", 0)],
+    )
+    assert test_registry.__contains__("empty_dict") is True
+    assert test_registry.__contains__("zero") is True
+    assert load_calls == []
+    assert test_registry.get("empty_dict") == {}
+    assert test_registry.get("zero") == 0
+    assert load_calls == ["empty_dict", "zero"]
